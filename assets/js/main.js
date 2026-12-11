@@ -10,8 +10,11 @@
 const prefersReducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const saveData = navigator.connection?.saveData === true;
 
-/* ---------- 1. Jaartal ---------- */
-document.querySelectorAll('[data-year]').forEach((el) => { el.textContent = String(new Date().getFullYear()); });
+/* ---------- 1. Jaartal ----------
+   De generator zet het bouwjaar in de HTML; dit houdt het actueel zonder herbouw.
+   Alleen schrijven als het afwijkt, dus meestal geen enkele DOM-wijziging. */
+const year = String(new Date().getFullYear());
+document.querySelectorAll('[data-year]').forEach((el) => { if (el.textContent !== year) el.textContent = year; });
 
 /* ---------- 2. Afspraakbericht ---------- */
 const PHONE_WA = '31638587068';
@@ -80,7 +83,7 @@ float noise(vec2 p){
 float fbm(vec2 p){
   float v = 0.0, a = 0.5;
   mat2 r = mat2(0.8, -0.6, 0.6, 0.8);
-  for (int i = 0; i < 5; i++){ v += a * noise(p); p = r * p * 2.02 + 3.1; a *= 0.5; }
+  for (int i = 0; i < 4; i++){ v += a * noise(p); p = r * p * 2.02 + 3.1; a *= 0.5; }
   return v;
 }
 
@@ -167,22 +170,25 @@ function startGlow(canvas) {
   gl.uniform1f(uHero, isHero ? 1 : 0);
 
   /* Lage resolutie is genoeg voor zacht licht: snel en zuinig */
-  const scale = Math.min(window.devicePixelRatio || 1, 1.5) * 0.55;
-  const resize = () => {
-    const w = Math.max(1, Math.round(canvas.clientWidth * scale));
-    const h = Math.max(1, Math.round(canvas.clientHeight * scale));
+  const weak = (navigator.hardwareConcurrency || 4) <= 4 || matchMedia('(max-width: 40rem)').matches;
+  const scale = Math.min(window.devicePixelRatio || 1, 1.5) * (weak ? 0.32 : 0.5);
+  let cssH = 1;
+  const resize = (entry) => {
+    const box = entry?.contentRect ?? { width: canvas.clientWidth, height: canvas.clientHeight };
+    cssH = Math.max(1, box.height);
+    const w = Math.max(1, Math.round(box.width * scale));
+    const h = Math.max(1, Math.round(box.height * scale));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; gl.viewport(0, 0, w, h); }
     gl.uniform2f(uRes, w, h);
   };
-  new ResizeObserver(() => { resize(); if (!running) draw(performance.now()); }).observe(canvas);
+  new ResizeObserver(([e]) => { resize(e); if (!running) draw(performance.now()); }).observe(canvas);
   resize();
 
   const ptr = { x: 0.82, y: 0.78, tx: 0.82, ty: 0.78 };
   const host = canvas.parentElement;
   host.addEventListener('pointermove', (e) => {
-    const r = canvas.getBoundingClientRect();
-    ptr.tx = (e.clientX - r.left) / r.width;
-    ptr.ty = 1 - (e.clientY - r.top) / r.height;
+    ptr.tx = e.offsetX / Math.max(1, host.clientWidth);
+    ptr.ty = 1 - e.offsetY / Math.max(1, cssH);
   }, { passive: true });
 
   let running = false, visible = true, raf = 0, last = 0;
@@ -192,8 +198,7 @@ function startGlow(canvas) {
     const t = (now - t0) / 1000;
     if (!matchMedia('(hover: hover)').matches) { ptr.tx = 0.75 + Math.sin(t * 0.15) * 0.12; ptr.ty = 0.7 + Math.cos(t * 0.11) * 0.1; }
     ptr.x += (ptr.tx - ptr.x) * 0.04; ptr.y += (ptr.ty - ptr.y) * 0.04;
-    const rect = canvas.getBoundingClientRect();
-    const scrolled = Math.min(1, Math.max(0, -rect.top / Math.max(1, rect.height)));
+    const scrolled = Math.min(1, Math.max(0, window.scrollY / cssH));   /* gloed staat altijd bovenaan de pagina */
     gl.uniform1f(uTime, t);
     gl.uniform2f(uPtr, ptr.x, ptr.y);
     gl.uniform1f(uScroll, scrolled);
@@ -202,7 +207,7 @@ function startGlow(canvas) {
 
   function loop(now) {
     raf = requestAnimationFrame(loop);
-    if (now - last < 33) return;   /* ~30 fps is ruim voldoende */
+    if (now - last < (weak ? 50 : 33)) return;   /* 20–30 fps is ruim voldoende voor traag licht */
     last = now;
     draw(now);
   }
@@ -219,8 +224,18 @@ function startGlow(canvas) {
   play();
 }
 
+/* De shader start pas bij de eerste interactie (scrollen, aanraken, muis, toets).
+   Tot dat moment toont de pagina de CSS-achtergrond in dezelfde kleuren;
+   zo blijft het laden licht en vlot, ook op eenvoudige telefoons. */
 if (!saveData) {
   const canvases = document.querySelectorAll('canvas.glow');
-  const init = () => canvases.forEach(startGlow);
-  if ('requestIdleCallback' in window) requestIdleCallback(init, { timeout: 800 }); else setTimeout(init, 200);
+  const WAKE = ['pointermove', 'pointerdown', 'scroll', 'keydown', 'touchstart', 'wheel'];
+  let started = false;
+  const wake = () => {
+    if (started) return;
+    started = true;
+    WAKE.forEach((t) => removeEventListener(t, wake));
+    requestAnimationFrame(() => canvases.forEach(startGlow));
+  };
+  if (canvases.length) WAKE.forEach((t) => addEventListener(t, wake, { passive: true }));
 }
