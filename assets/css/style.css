@@ -715,7 +715,7 @@
     content: ""; position: absolute; inset: -0.9rem; z-index: -1; border-radius: var(--arch);
     border: 1px solid var(--olive); translate: 0.9rem 0.9rem;
   }
-  .meet__photo figcaption { margin-block-start: 1rem; font-family: var(--font-display); font-style: italic; color: var(--ink-2); }
+  .meet__photo figcaption { margin-block-start: 1rem; font-family: var(--font-display); font-style: italic; color: var(--ink-2); text-align: center; }
   .meet__text { display: grid; gap: 1rem; justify-items: start; }
 
   /* ---------- Familiekamer ---------- */
