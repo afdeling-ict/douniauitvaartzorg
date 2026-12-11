@@ -782,10 +782,19 @@
     color: var(--ink); padding-inline-start: 1.25rem; border-inline-start: 2px solid var(--poppy);
     font-variation-settings: "SOFT" 100, "WONK" 1;
   }
+  /* Grote beginletter: overal een zwevende letter van drie regels hoog (werkt in elke browser);
+     waar 'initial-letter' wordt ondersteund, neemt de browser het uitlijnen over. */
   .dropcap::first-letter {
-    initial-letter: 3;
-    font-family: var(--font-display); font-weight: 400; color: var(--poppy-deep);
-    margin-inline-end: 0.6rem;
+    float: inline-start;
+    font-family: var(--font-display); font-weight: 400; font-style: normal; color: var(--poppy-deep);
+    font-size: 4.65em; line-height: 0.78;
+    margin-block-start: 0.07em; margin-inline-end: 0.1em;
+  }
+  @supports (initial-letter: 3) or (-webkit-initial-letter: 3) {
+    .dropcap::first-letter {
+      float: none; font-size: inherit; line-height: inherit; margin: 0 0.6rem 0 0;
+      -webkit-initial-letter: 3; initial-letter: 3;
+    }
   }
   .prose-img img { aspect-ratio: 4 / 5; box-shadow: var(--shadow-2); }
   .story__photo img { aspect-ratio: 3 / 4; box-shadow: var(--shadow-2); }
